@@ -125,6 +125,7 @@ body{background:linear-gradient(140deg,var(--bg1),var(--bg2) 55%,var(--bg3)) fix
 .tg{width:51px;height:31px;border-radius:99px;border:0;background:rgba(120,130,150,.35);position:relative;padding:0;flex:none;transition:background .2s}.tg:after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.25);transition:transform .2s}.tg.on{background:#34c759}.tg.on:after{transform:translateX(20px)}
 .btn.out{margin-top:20px;background:var(--card);color:#d23a3a;border:1px solid var(--glass-b);box-shadow:none}.btn.out:hover{background:var(--card)}
 @media(max-width:760px){.top{background:none;border:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;padding:2px 4px}.top h2{font-size:28px;letter-spacing:-.02em;padding:6px 0}.wrap{padding-bottom:100px}.nav{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));width:min(400px,calc(100% - 20px));z-index:10;padding:5px;background:var(--card);-webkit-backdrop-filter:blur(24px) saturate(180%);backdrop-filter:blur(24px) saturate(180%);border:1px solid var(--glass-b);border-radius:26px;box-shadow:0 10px 34px rgba(30,50,110,.25)}.nav button{border:0;border-radius:18px;padding:6px 0 5px}.nav button.on{background:rgba(47,111,228,.16)}}
+.sub{display:block;font-size:13px;font-weight:700;color:var(--mute);margin:12px 0 6px}.sub:first-child{margin-top:0}.fb{display:block;text-align:center;cursor:pointer;width:auto;margin-bottom:8px}textarea.inp{margin-bottom:8px;resize:none}
 </style>
 </head>
 <body>
@@ -302,8 +303,12 @@ function profView(el){const dn=tasks.filter(t=>t.done).length,ov=open().filter(t
  '<p class="gl">Appearance</p><div class="card grp">'+themeSeg()+'</div>'+
  '<p class="gl">Reminders</p><div class="card grp"><div class="row"><span>Notifications</span><button class="tg'+(prefs.notif?' on':'')+'" id="notif" role="switch" aria-checked="'+(!!prefs.notif)+'" aria-label="Notifications"></button></div></div>'+
  '<p class="gl">Recovery word</p><div class="card grp"><div class="row"><input class="inp" id="rec2" placeholder="'+(curRec()?'Change recovery word':'Set recovery word')+'" autocomplete="off"><button class="btn ghost" id="recSave">Save</button></div><p class="hint" id="recMsg" role="status"></p></div>'+
- '<p class="gl">Backup</p><div class="card grp"><textarea class="inp" id="bk" rows="3" placeholder="Backup code"></textarea><div class="row" style="margin-top:8px"><button class="btn ghost" id="bexp">Export</button><button class="btn ghost" id="bimp">Import</button></div><p class="hint" id="bmsg" role="status">Import replaces your list.</p></div>'+
+ '<p class="gl">Backup</p><div class="card grp"><b class="sub">Export</b><div class="row"><button class="btn ghost" id="bdl">Download</button><button class="btn ghost" id="bcp">Copy</button></div><b class="sub">Import</b><label class="btn ghost fb">Choose file<input type="file" id="bfile" accept=".json,application/json,text/plain" hidden></label><textarea class="inp" id="bk" rows="3" placeholder="Or paste backup code"></textarea><div class="row"><button class="btn ghost" id="bmerge">Merge</button><button class="btn ghost" id="breplace">Replace</button></div><p class="hint" id="bmsg" role="status"></p></div>'+
  '<button class="btn out" id="out">Log out</button>'}
+function bkStr(){return JSON.stringify({app:'deadline-heatmap',v:1,exported:new Date().toISOString(),tasks:tasks,logs:logs})}
+function bkParse(){const s=$('#bk').value.trim();if(!s)return{err:'Paste a backup or choose a file.'};let d;try{d=JSON.parse(s)}catch(_){return{err:'Not a valid backup.'}}if(!d||!Array.isArray(d.tasks))return{err:'Not a valid backup.'};const ok=[];let bad=0;d.tasks.forEach(t=>{if(t&&t.id&&t.title&&typeof t.due==='string'&&t.due.length===10&&PR[t.priority]&&t.hours>0){ok.push({id:String(t.id),title:String(t.title),subject:SUBJ.includes(t.subject)?t.subject:(OLD[t.subject]||'ITEC80'),due:t.due,priority:t.priority,hours:+t.hours,desc:String(t.desc||''),done:!!t.done,doneAt:t.doneAt||'',created:t.created||TODAY})}else bad++});return{tasks:ok,logs:Array.isArray(d.logs)?d.logs.filter(l=>l&&l.ts&&l.k&&l.t):[],bad:bad}}
+function bkPreview(){const m=$('#bmsg'),p=bkParse();m.textContent=p.err?($('#bk').value.trim()?p.err:''):'Found '+p.tasks.length+' deadline'+(p.tasks.length===1?'':'s')+(p.bad?' ('+p.bad+' skipped)':'')+'. Merge or replace.'}
+function bkDo(mode){const p=bkParse();if(p.err){$('#bmsg').textContent=p.err;return}let msg;if(mode==='replace'){tasks=p.tasks;logs=p.logs.slice(0,100);msg='Replaced with '+tasks.length+' deadlines.'}else{let a=0,u=0;p.tasks.forEach(t=>{const i=tasks.findIndex(x=>x.id===t.id);if(i<0){tasks.push(t);a++}else{tasks[i]=t;u++}});const seen={};logs=logs.concat(p.logs).filter(l=>{const k=l.ts+l.t;if(seen[k])return false;seen[k]=1;return true}).sort((x,y)=>y.ts.localeCompare(x.ts)).slice(0,100);msg='Added '+a+', updated '+u+'.'}save();store.set('dh_log_'+user.id,logs);go('prof');$('#bmsg').textContent=msg}
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.remove('hide');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.add('hide'),2200)}
 
 /* events (delegated) */
@@ -320,6 +325,10 @@ document.addEventListener('click',e=>{
  else if(q('#undo')){const T=tasks.find(t=>t.id===cur);T.done=false;log('Reopened',T);save();go('detail',cur)}
  else if(q('#edit')){editing=tasks.find(t=>t.id===cur);go('add')}
  else if(q('#del')){const b=q('#del');if(b.dataset.s!=='1'){b.dataset.s='1';b.textContent='Tap again to delete';return}log('Deleted',tasks.find(t=>t.id===cur));tasks=tasks.filter(t=>t.id!==cur);save();toast('Deadline deleted');go('dash')}
+ else if(q('#bdl')){const s=bkStr();try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([s],{type:'application/json'}));a.download='deadline-heatmap-backup.json';document.body.appendChild(a);a.click();a.remove();$('#bmsg').textContent='Saved to Downloads.'}catch(_){$('#bmsg').textContent='Download failed. Use Copy.'}}
+ else if(q('#bcp')){const s=bkStr(),ta=$('#bk'),done=()=>{$('#bmsg').textContent='Backup copied.'},fb=()=>{ta.value=s;ta.select();try{document.execCommand('copy');done()}catch(_){$('#bmsg').textContent='Copy failed. Select the text and copy it.'}};try{navigator.clipboard.writeText(s).then(done,fb)}catch(_){fb()}}
+ else if(q('#bmerge'))bkDo('merge');
+ else if(x=q('#breplace')){if(x.dataset.s!=='1'){x.dataset.s='1';x.textContent='Tap again to replace';return}bkDo('replace')}
  else if(q('#recSave')){const v=$('#rec2').value.trim().toLowerCase();if(v.length<2){$('#recMsg').textContent='Use at least 2 characters.';return}const all=users(),f=all.find(x=>x.id===user.id);if(f){f.rec=v;store.set('dh_users',all);$('#recMsg').textContent='Recovery word saved.';$('#rec2').value=''}}
  else if(x=q('[data-th]')){setTheme(x.dataset.th)}
  else if(q('#clrlog')){logs=[];store.set('dh_log_'+user.id,logs);go('hist')}
@@ -351,6 +360,8 @@ document.addEventListener('input',e=>{const i=e.target.id;if(!user||!i||i.indexO
 $('#lforgot').onclick=()=>{setSignup(false);forgot=true;$('#recRow').classList.remove('hide');$('#recLbl').textContent='Recovery word';$('#lpassL').textContent='New password';$('#lpass').placeholder='New password';$('#fgRow').classList.add('hide');$('#lbtn').textContent='Reset password';$('#lsw').textContent='Remembered it?';$('#ltoggle').textContent='Login'};
 applyTheme();
 $('#lpass').addEventListener('input',pwUpdate);pwUpdate();
+document.addEventListener('change',e=>{if(e.target.id!=='bfile')return;const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{$('#bk').value=String(r.result||'');bkPreview()};r.onerror=()=>{$('#bmsg').textContent='Could not read that file.'};r.readAsText(f);e.target.value=''});
+document.addEventListener('input',e=>{if(e.target.id==='bk')bkPreview()});
 /* init */
 const ses=store.get('dh_session');
 if(ses)start(ses);
